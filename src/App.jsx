@@ -3,6 +3,7 @@ import { AppStateProvider, useAppState } from './state/AppStateContext';
 import { StageProvider } from './state/StageContext';
 import AppShell from './components/AppShell';
 import SplashScreen from './screens/SplashScreen';
+import StartupProblem from './components/StartupProblem';
 import LoginGate from './screens/LoginGate';
 import HomeScreen from './screens/HomeScreen';
 import SavingsScreen from './screens/SavingsScreen';
@@ -31,6 +32,7 @@ function RequireAuth({ children }) {
   if (authStatus === 'loading') {
     return <div style={{ position: 'fixed', inset: 0, background: 'var(--surface-ground)' }} />;
   }
+  if (authStatus === 'unreachable') return <StartupProblem />;
   if (authStatus !== 'authenticated') return <Navigate to="/login" replace />;
   return children;
 }

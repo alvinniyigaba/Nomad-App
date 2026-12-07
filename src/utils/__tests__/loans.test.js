@@ -95,3 +95,10 @@ test('validation catches shares that do not add up and interest without a term',
   assert.match(validateAgreementShape({ ...ok, rateBps: 500, termMonths: null, firstDueDate: null, dueDay: null }), /term/);
   assert.match(validateAgreementShape({ ...ok, principalMinor: 150n, lenders: [{ shareMinor: 150n }], borrowers: [{ shareMinor: 150n }] }), /whole/);
 });
+
+test('joint: a borrower sees the whole loan as both what is due and what is outstanding', async () => {
+  const { computeAgreement: compute } = await import('../../../api/_lib/loanMath.js');
+  const r = compute({ ...base, liability: 'joint' }, parties, [], '2026-12-07');
+  assert.equal(r.totalDueMinor, UGX(2000000));
+  assert.equal(r.borrowers[0].outstandingMinor, UGX(2000000));
+});

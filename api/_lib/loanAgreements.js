@@ -125,7 +125,8 @@ function viewFor(userId, { agreement: a, parties, payments }, today) {
     counterparty: joinNames(others.map(displayName)),
     principalMinor: s(principal),
     interestMinor: s(interest),
-    totalDueMinor: s(mine.totalDueMinor),
+    // A joint borrower owes the whole loan together, so their total is the loan's, like their outstanding.
+    totalDueMinor: s(!lent && joint ? calc.totalDueMinor : mine.totalDueMinor),
     repaidMinor: s(repaid),
     outstandingMinor: s(mine.outstandingMinor),
     positionMinor: s(counts ? (lent ? mine.outstandingMinor : mine.positionOweMinor) : 0n),

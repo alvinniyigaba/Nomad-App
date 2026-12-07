@@ -33,8 +33,10 @@ async function api(path, body) {
 }
 
 export function AppStateProvider({ children }) {
-  // 'loading' | 'anon' | 'needsPin' | 'authenticated'
+  // 'loading' | 'unreachable' | 'anon' | 'needsPin' | 'authenticated'
   const [authStatus, setAuthStatus] = useState('loading');
+  // Why the sign-in check couldn't be made, when authStatus is 'unreachable'.
+  const [startupError, setStartupError] = useState('');
   const [user, setUser] = useState(null);
 
   const [wd, setWd] = useState(45000);
@@ -52,8 +54,38 @@ export function AppStateProvider({ children }) {
   }, []);
 
   const refreshSession = useCallback(async () => {
-    const res = await fetch('/api/auth/session');
-    const data = await res.json().catch(() => ({ authenticated: false }));
+    // The app can't show anything until it knows whether this device is
+    // signed in, so this check must always end: give up after 15 seconds,
+    // and on any failure say so with a way to try again, rather than leave
+    // the loading screen up for good.
+    // A plain AbortController rather than AbortSignal.timeout, which older
+    // phones (iOS 15 and earlier) don't have.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let data;
+    try {
+      const res = await fetch('/api/auth/session', { signal: controller.signal, cache: 'no-store' });
+      if (res.status >= 500) throw new Error(`Nomad’s server had a problem (error ${res.status}).`);
+      data = await res.json();
+    } catch (err) {
+      const reason =
+        err?.name === 'AbortError'
+          ? 'Nomad took too long to answer.'
+          : navigator.onLine === false
+            ? 'This device is offline.'
+            : err instanceof SyntaxError
+              ? 'Nomad gave an answer the app couldn’t read.'
+              : err instanceof TypeError
+                ? 'Nomad couldn’t be reached.'
+                : err?.message || 'Nomad couldn’t be reached.';
+      console.error('[nomad] sign-in check failed:', err);
+      setStartupError(reason);
+      setAuthStatus('unreachable');
+      return { authenticated: false, error: reason };
+    } finally {
+      clearTimeout(timer);
+    }
+    setStartupError('');
     if (!data.authenticated) {
       setAuthStatus('anon');
       setUser(null);
@@ -69,6 +101,11 @@ export function AppStateProvider({ children }) {
 
   useEffect(() => {
     refreshSession();
+  }, [refreshSession]);
+
+  const retryStartup = useCallback(() => {
+    setAuthStatus('loading');
+    return refreshSession();
   }, [refreshSession]);
 
   const login = useCallback(
@@ -108,6 +145,8 @@ export function AppStateProvider({ children }) {
   const value = useMemo(
     () => ({
       authStatus,
+      startupError,
+      retryStartup,
       user,
       login,
       verifyPin,
@@ -129,7 +168,7 @@ export function AppStateProvider({ children }) {
       balancesHidden,
       toggleBalancesHidden,
     }),
-    [authStatus, user, login, verifyPin, lockApp, signOut, wd, dest, emailStatements, faceId, push, balancesHidden, toggleBalancesHidden],
+    [authStatus, startupError, retryStartup, user, login, verifyPin, lockApp, signOut, wd, dest, emailStatements, faceId, push, balancesHidden, toggleBalancesHidden],
   );
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

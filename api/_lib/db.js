@@ -18,7 +18,16 @@ export function db() {
   if (!pool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error('DATABASE_URL is not set');
-    pool = new pg.Pool({ ...connectionConfig(connectionString), max: 5 });
+    // Time limits so a database that doesn't answer fails a request within
+    // seconds instead of holding it (and the app's loading screen) open
+    // until the platform gives up on the whole function.
+    pool = new pg.Pool({
+      ...connectionConfig(connectionString),
+      max: 5,
+      connectionTimeoutMillis: 10000,
+      idleTimeoutMillis: 30000,
+      query_timeout: 20000,
+    });
   }
   return pool;
 }
