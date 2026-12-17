@@ -60,7 +60,8 @@ export function validatePayload(p) {
 // shows them read-only. The phone sends its latest month's figures, and the
 // App keeps them append-only in money_figures (one row each time they change).
 const FIG_MINOR = ['keptMinor', 'coreCostsMinor', 'investmentIncomeMinor', 'activeIncomeMinor', 'givingMinor', 'debtPaidMinor'];
-const FIG_PCT = ['savingsRatePct', 'givingPct', 'inflationPct'];
+const FIG_PCT = ['savingsRatePct', 'givingPct', 'inflationPct', 'givingTargetPct', 'bufferMonths', 'debtLimitPct'];
+// balanceSheet covers only accounts outside Nomad: the phone leaves out what the App already holds.
 const SHEET = ['currentMinor', 'fixedMinor', 'shortDebtMinor', 'longDebtMinor'];
 const POLICY_FREQ = ['monthly', 'quarterly', 'yearly', 'once'];
 const isPct = (v) => v == null || (typeof v === 'number' && Number.isFinite(v) && v >= -1000 && v <= 1000);
