@@ -411,3 +411,19 @@ CREATE TABLE IF NOT EXISTS admin_audit_log (
 );
 CREATE INDEX IF NOT EXISTS admin_audit_log_created_at_idx ON admin_audit_log(created_at DESC);
 CREATE INDEX IF NOT EXISTS admin_audit_log_target_idx ON admin_audit_log(target_username, created_at DESC);
+
+-- ── Nomad Money figures (Dec 2026 design, stage 3) ──
+-- The phone owns cash flow, core costs and the savings rate; the Nomad App
+-- shows them read-only. Each sync that changes them appends one row (the
+-- latest row is current), so the history of what the phone reported stays.
+-- Additive: nothing reads this table until it exists (42P01 is treated as
+-- "nothing sent yet"), so the app keeps working before the migration runs.
+CREATE TABLE IF NOT EXISTS money_figures (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_id uuid REFERENCES money_devices(id) ON DELETE SET NULL,
+  as_of text NOT NULL,
+  figures jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS money_figures_user_id_idx ON money_figures(user_id, created_at);

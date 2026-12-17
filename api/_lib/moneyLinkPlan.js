@@ -51,7 +51,71 @@ export function validatePayload(p) {
     if (!isDate(r?.paidOn)) errs.push(`repayments[${i}]: paidOn must be YYYY-MM-DD`);
     if (!isMinor(r?.amountMinor) || BigInt(r.amountMinor) <= 0n || BigInt(r.amountMinor) % 100n !== 0n) errs.push(`repayments[${i}]: amountMinor must be whole shillings above 0`);
   }
+  if (p.figures != null) errs.push(...validateFigures(p.figures));
   return errs;
+}
+
+// ── Figures the phone owns (Dec 2026 design) ──
+// Nomad Money owns cash flow, core costs and the savings rate; the Nomad App
+// shows them read-only. The phone sends its latest month's figures, and the
+// App keeps them append-only in money_figures (one row each time they change).
+const FIG_MINOR = ['keptMinor', 'coreCostsMinor', 'investmentIncomeMinor', 'activeIncomeMinor', 'givingMinor', 'debtPaidMinor'];
+const FIG_PCT = ['savingsRatePct', 'givingPct', 'inflationPct', 'givingTargetPct', 'bufferMonths', 'debtLimitPct'];
+// balanceSheet covers only accounts outside Nomad: the phone leaves out what the App already holds.
+const SHEET = ['currentMinor', 'fixedMinor', 'shortDebtMinor', 'longDebtMinor'];
+const POLICY_FREQ = ['monthly', 'quarterly', 'yearly', 'once'];
+const isPct = (v) => v == null || (typeof v === 'number' && Number.isFinite(v) && v >= -1000 && v <= 1000);
+
+export function validateFigures(f) {
+  const errs = [];
+  if (typeof f !== 'object' || Array.isArray(f)) return ['figures must be an object'];
+  if (f.period != null && !isMonth(f.period)) errs.push('figures.period must be YYYY-MM');
+  for (const k of FIG_MINOR) if (f[k] != null && !isMinor(f[k])) errs.push(`figures.${k} must be a whole number of minor units`);
+  for (const k of FIG_PCT) if (!isPct(f[k])) errs.push(`figures.${k} must be a number`);
+  if (f.balanceSheet != null) {
+    if (typeof f.balanceSheet !== 'object') errs.push('figures.balanceSheet must be an object');
+    else for (const k of SHEET) if (f.balanceSheet[k] != null && !isMinor(f.balanceSheet[k])) errs.push(`figures.balanceSheet.${k} must be a whole number`);
+  }
+  if (f.incomeByBusiness != null && !Array.isArray(f.incomeByBusiness)) errs.push('figures.incomeByBusiness must be a list');
+  for (const [i, r] of (Array.isArray(f.incomeByBusiness) ? f.incomeByBusiness : []).entries()) {
+    if (typeof r?.name !== 'string' || !r.name.trim()) errs.push(`figures.incomeByBusiness[${i}]: name is required`);
+    if (!isMinor(r?.amountMinor)) errs.push(`figures.incomeByBusiness[${i}]: amountMinor must be a whole number`);
+  }
+  if (f.policies != null && !Array.isArray(f.policies)) errs.push('figures.policies must be a list');
+  for (const [i, r] of (Array.isArray(f.policies) ? f.policies : []).entries()) {
+    if (typeof r?.name !== 'string' || !r.name.trim()) errs.push(`figures.policies[${i}]: name is required`);
+    for (const k of ['coverMinor', 'premiumMinor']) if (r?.[k] != null && !isMinor(r[k])) errs.push(`figures.policies[${i}].${k} must be a whole number`);
+    if (r?.freq != null && !POLICY_FREQ.includes(r.freq)) errs.push(`figures.policies[${i}].freq must be one of ${POLICY_FREQ.join(', ')}`);
+    if (r?.renews != null && r.renews !== '' && !isDate(r.renews)) errs.push(`figures.policies[${i}].renews must be YYYY-MM-DD`);
+  }
+  if ((f.incomeByBusiness?.length ?? 0) > 50 || (f.policies?.length ?? 0) > 50) errs.push('figures lists are limited to 50 items');
+  return errs;
+}
+
+/** Only the known fields, in a fixed order, so the same figures always compare equal. */
+export function normalizeFigures(f = {}) {
+  const out = {};
+  if (f.period) out.period = f.period;
+  for (const k of FIG_MINOR) if (f[k] != null) out[k] = String(f[k]);
+  for (const k of FIG_PCT) if (f[k] != null) out[k] = Math.round(f[k] * 10) / 10;
+  if (f.balanceSheet) out.balanceSheet = Object.fromEntries(SHEET.filter((k) => f.balanceSheet[k] != null).map((k) => [k, String(f.balanceSheet[k])]));
+  if (f.incomeByBusiness) out.incomeByBusiness = f.incomeByBusiness.map((r) => ({ name: r.name.trim().slice(0, 80), amountMinor: String(r.amountMinor) }));
+  if (f.policies) {
+    out.policies = f.policies.map((r) => ({
+      name: r.name.trim().slice(0, 80), insurer: r.insurer ? String(r.insurer).trim().slice(0, 80) : null,
+      coverMinor: r.coverMinor != null ? String(r.coverMinor) : null, premiumMinor: r.premiumMinor != null ? String(r.premiumMinor) : null,
+      freq: r.freq ?? null, renews: r.renews || null,
+    }));
+  }
+  return out;
+}
+
+/** Whether the phone's figures differ from the latest stored row (so re-sending writes nothing). */
+export function planFigures(figures, latest) {
+  if (figures == null) return { write: false, figures: null, reason: 'none sent' };
+  const next = normalizeFigures(figures);
+  const same = latest != null && JSON.stringify(normalizeFigures(latest)) === JSON.stringify(next);
+  return { write: !same, figures: next, reason: same ? 'unchanged' : null };
 }
 
 /**

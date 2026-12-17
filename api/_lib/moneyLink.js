@@ -1,7 +1,9 @@
 import crypto from 'crypto';
 import { query, withTransaction } from './db.js';
 import { getLoansForUser, recordPayment } from './loanAgreements.js';
-import { SOURCE, planCosts, planIncome, planRepayments, compareContributions, validatePayload } from './moneyLinkPlan.js';
+import { SOURCE, planCosts, planIncome, planRepayments, compareContributions, planFigures, validatePayload } from './moneyLinkPlan.js';
+import { memberModel, latestPhoneFigures } from './memberModel.js';
+import { holdingValueMinor } from '../../src/utils/independence.js';
 
 // The Nomad Money phone app talks to Nomad through api/journey.js?resource=money
 // (no new Serverless Function — the Hobby plan's 12 are all used). It signs in
@@ -91,10 +93,46 @@ export async function setRoute(member, { agreementId, route }) {
   return rowCount ? { status: 200, body: { ok: true, agreementId, route } } : { status: 404, body: { error: 'You are not on that loan' } };
 }
 
-/** What the phone caches for offline use: accounts, loans, figures on record. */
+/**
+ * The figures the Nomad App owns, for the phone to show read-only: the
+ * freedom date, independence, net worth split into available and locked,
+ * each holding's value and how far each goal is funded.
+ */
+export function appFigures({ model, user, accounts, holdings, freedom, independencePct, inflationPct }) {
+  const p = model.position;
+  return {
+    freedomDate: freedom.date,
+    freedomMonths: freedom.months,
+    freedomReason: freedom.reason,
+    independencePct,
+    inflationPct,
+    stage: model.stage?.id ?? null,
+    expensesMonthlyMinor: String(model.expensesMonthlyMinor),
+    passiveIncomeMinor: String(model.passiveIncomeMinor),
+    netWorth: {
+      totalMinor: String(p.netWorthMinor),
+      availableMinor: String(p.liquidMinor),
+      lockedMinor: String(p.netWorthMinor - p.liquidMinor),
+      investedMinor: String(p.investedMinor),
+      owedToYouMinor: String(p.owedToYouMinor),
+      youOweMinor: String(p.youOweMinor),
+    },
+    holdings: holdings.filter((h) => h.status === 'active').map((h) => {
+      const v = holdingValueMinor(h);
+      return { name: h.providerName, productType: h.productType ?? null, currency: h.currency ?? null, managedBy: h.managedBy, valueMinor: v == null ? null : String(v) };
+    }),
+    goals: accounts.filter((a) => a.kind === 'goal' && a.targetMinor != null && Number(a.targetMinor) > 0).map((a) => {
+      const mine = a.isGroup ? Number(a.members?.find((m) => m.username === user?.username)?.contributionMinor ?? 0) : Number(a.balanceMinor);
+      return { name: a.name, isGroup: a.isGroup, targetMinor: a.targetMinor, targetDate: a.targetDate ?? null, balanceMinor: a.balanceMinor, pctFunded: Math.round((Number(a.balanceMinor) / Number(a.targetMinor)) * 100), mineMinor: String(mine) };
+    }),
+  };
+}
+
+/** What the phone caches for offline use: accounts, loans, figures on record, and the App's own figures. */
 export async function snapshot(member) {
-  const [accounts, loans, figures] = await Promise.all([
+  const [accounts, loans, figures, journey] = await Promise.all([
     memberAccounts(member.user_id), loansWithRoutes(member.user_id), currentFigures(member.user_id),
+    memberModel(member.user_id).then(appFigures).catch((err) => { console.error('money snapshot: journey figures failed', err); return null; }),
   ]);
   return {
     username: member.username,
@@ -108,6 +146,7 @@ export async function snapshot(member) {
     loanTotals: loans.totals,
     costsOnRecord: figures.costs,
     incomeOnRecord: figures.income,
+    journey,
   };
 }
 
@@ -116,8 +155,9 @@ export async function sync(member, payload) {
   const problems = validatePayload(payload);
   if (problems.length) return { status: 400, body: { error: 'Invalid payload', problems } };
 
-  const [figures, accounts, loans, posted] = await Promise.all([
+  const [figures, accounts, loans, posted, latest] = await Promise.all([
     currentFigures(member.user_id), memberAccounts(member.user_id), loansWithRoutes(member.user_id), postedFromPhone(member.user_id),
+    latestPhoneFigures(member.user_id),
   ]);
   const costs = planCosts(payload.costs || {}, figures.costs, payload.asOf);
   const income = planIncome(payload.income || [], figures.income, payload.asOf, payload.retire || []);
@@ -125,8 +165,9 @@ export async function sync(member, payload) {
   const contributions = compareContributions(payload.contributions || [],
     accounts.map((a) => ({ account: a.name, amountMinor: a.mine_minor })), accounts.map((a) => a.name));
 
-  const plan = { costs, income, repayments, contributions };
-  const writes = costs.rows.length + income.rows.length + repayments.inserts.length;
+  const phoneFigures = planFigures(payload.figures, latest);
+  const plan = { costs, income, repayments, contributions, figures: phoneFigures };
+  const writes = costs.rows.length + income.rows.length + repayments.inserts.length + (phoneFigures.write ? 1 : 0);
   if (payload.mode === 'preview' || writes === 0) {
     return { status: 200, body: { mode: payload.mode, written: false, writes, plan } };
   }
@@ -153,9 +194,22 @@ export async function sync(member, payload) {
       repayments.skipped.push({ key: r.key, reason: `${r.counterparty}: ${err.message}` });
     }
   }
+  // The phone's own figures (savings rate, core costs, balance sheet, policies).
+  // Kept apart from the rows above: until money_figures exists the rest still syncs.
+  let figuresStored = false;
+  if (phoneFigures.write) {
+    try {
+      await query('INSERT INTO money_figures (user_id, device_id, as_of, figures) VALUES ($1,$2,$3,$4)',
+        [member.user_id, member.device_id, payload.asOf, JSON.stringify(phoneFigures.figures)]);
+      figuresStored = true;
+    } catch (err) {
+      if (err.code !== '42P01') throw err;
+      phoneFigures.reason = 'not stored yet (migration pending)';
+    }
+  }
   await query('INSERT INTO money_sync_log (user_id, device_id, writes, summary) VALUES ($1,$2,$3,$4)',
-    [member.user_id, member.device_id, writes, JSON.stringify({ costs: costs.rows.length, income: income.rows.length, payments: recorded, asOf: payload.asOf })]);
-  return { status: 200, body: { mode: 'commit', written: true, writes, recorded, plan } };
+    [member.user_id, member.device_id, writes, JSON.stringify({ costs: costs.rows.length, income: income.rows.length, payments: recorded, figures: figuresStored, asOf: payload.asOf })]);
+  return { status: 200, body: { mode: 'commit', written: true, writes, recorded, figuresStored, plan } };
 }
 
 // The phone app's web view runs on https://localhost (Android) or capacitor://localhost (iOS).
