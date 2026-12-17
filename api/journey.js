@@ -1,7 +1,8 @@
 import { requireFullSession } from './_lib/auth.js';
 import { query } from './_lib/db.js';
 import { designPreviewEnabled, journeyEnabled, moneyLinkEnabled } from './_lib/features.js';
-import { balancesAsOf, latestPhoneFigures } from './_lib/memberModel.js';
+import { balancesAsOf, flowsBetween, latestPhoneFigures } from './_lib/memberModel.js';
+import { statementPeriod } from '../src/utils/designDocuments.js';
 import { deviceFromRequest, phoneCors, setRoute, snapshot, sync } from './_lib/moneyLink.js';
 
 // Postgres codes for "relation does not exist" / "column does not exist".
@@ -37,6 +38,7 @@ export default async function handler(req, res) {
   if (!session) return;
   if (!journeyEnabled(session.username)) return res.status(404).json({ error: 'Not found' });
   if (req.query?.resource === 'figures') return handleFigures(session, res);
+  if (req.query?.resource === 'statement') return handleStatement(req, session, res);
 
   const [expenses, income, placements] = await Promise.all([
     rowsOrEmpty(
@@ -90,6 +92,26 @@ async function handleFigures(session, res) {
     balancesAsOf(session.user_id, yearAgo()),
   ]);
   return res.status(200).json({ phone, yearAgo: past });
+}
+
+/**
+ * resource=statement&year=YYYY (Dec 2026 design preview only): what the
+ * "How your net worth changed" statement needs for one calendar year, to
+ * today for the current one. Balances at both ends and the flows between;
+ * the statement itself is worked out on the client.
+ */
+async function handleStatement(req, session, res) {
+  if (!designPreviewEnabled(session.username)) return res.status(404).json({ error: 'Not found' });
+  const thisYear = new Date().getUTCFullYear();
+  const year = req.query?.year == null ? thisYear : Number(req.query.year);
+  if (!Number.isInteger(year) || year < 2020 || year > thisYear) return res.status(400).json({ error: 'year must be between 2020 and this year' });
+  const { from, to, full } = statementPeriod(year);
+  const [opening, closing, moved] = await Promise.all([
+    balancesAsOf(session.user_id, from),
+    balancesAsOf(session.user_id, to),
+    flowsBetween(session.user_id, from, to),
+  ]);
+  return res.status(200).json({ year, from, to, full, opening, closing, ...moved });
 }
 
 /**

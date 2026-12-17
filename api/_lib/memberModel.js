@@ -134,3 +134,33 @@ export async function balancesAsOf(userId, asOf) {
       .map((h) => ({ id: h.id, valueMinor: h.history.at(-1)?.valueMinor ?? null })),
   };
 }
+
+/**
+ * What moved through Nomad for the member between two dates (`to`
+ * exclusive): ledger totals by kind for his own entries, and the first value
+ * of each Nomad-managed holding inside the period (for one that started in
+ * it). Opening and closing balances come from balancesAsOf.
+ */
+export async function flowsBetween(userId, from, to) {
+  const [ledger, firsts] = await Promise.all([
+    query(
+      `SELECT kind, COALESCE(SUM(amount_minor), 0)::bigint AS total
+       FROM ledger_entries
+       WHERE user_id = $1 AND created_at >= $2::timestamptz AND created_at < $3::timestamptz
+       GROUP BY kind`,
+      [userId, from, to],
+    ),
+    rowsOrEmpty(
+      `SELECT DISTINCT ON (s.holding_id) s.holding_id, s.value_minor
+       FROM investment_snapshots s JOIN external_holdings h ON h.id = s.holding_id
+       WHERE h.user_id = $1 AND h.managed_by = 'nomad'
+         AND s.snapshot_date >= $2::date AND s.snapshot_date < $3::date
+       ORDER BY s.holding_id, s.snapshot_date ASC`,
+      [userId, from, to],
+    ),
+  ]);
+  return {
+    flows: Object.fromEntries(ledger.rows.map((r) => [r.kind, s(r.total)])),
+    firstValues: Object.fromEntries(firsts.map((r) => [r.holding_id, s(r.value_minor)])),
+  };
+}

@@ -26,6 +26,8 @@ import JourneySaveScreen from './screens/journey/JourneySaveScreen';
 import JourneyScreen from './screens/journey/JourneyScreen';
 import TrailScreen from './screens/journey/TrailScreen';
 import BalanceSheetScreen from './screens/journey/BalanceSheetScreen';
+import ProtectionScreen from './screens/journey/ProtectionScreen';
+import NetWorthChangesScreen from './screens/journey/NetWorthChangesScreen';
 
 function RequireAuth({ children }) {
   const { authStatus } = useAppState();
@@ -47,6 +49,13 @@ function JourneyPreview({ preview, fallback = null }) {
   const { user } = useAppState();
   if (user?.features?.journey) return <AppShell flush>{preview}</AppShell>;
   return fallback ? <AppShell>{fallback}</AppShell> : <Navigate to="/home" replace />;
+}
+
+/** A screen that exists only in the Dec 2026 design preview (user.features.design); everyone else is sent home. */
+function DesignPreview({ children }) {
+  const { user } = useAppState();
+  if (user?.features?.design) return <AppShell flush>{children}</AppShell>;
+  return <Navigate to="/home" replace />;
 }
 
 function AppRoutes() {
@@ -210,6 +219,27 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <JourneyPreview preview={<BalanceSheetScreen />} />
+          </RequireAuth>
+        }
+      />
+
+      <Route
+        path="/protection"
+        element={
+          <RequireAuth>
+            <DesignPreview>
+              <ProtectionScreen />
+            </DesignPreview>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/net-worth-changes"
+        element={
+          <RequireAuth>
+            <DesignPreview>
+              <NetWorthChangesScreen />
+            </DesignPreview>
           </RequireAuth>
         }
       />

@@ -204,3 +204,19 @@ export function PlanRulesCard({ checks }) {
     </SoftCard>
   );
 }
+
+/** Home: a line on protection, opening the Protection screen. */
+export function ProtectionCard({ gaps }) {
+  const navigate = useNavigate();
+  return (
+    <SoftCard onClick={() => navigate('/protection')}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+        <Eyebrow>Protection</Eyebrow>
+        <div style={{ fontWeight: 500, fontSize: 13, color: gaps.length ? 'var(--accent-clay)' : 'var(--ink-green)' }}>
+          {gaps.length === 0 ? 'No gaps on record' : gaps.length === 1 ? '1 gap to close' : `${gaps.length} gaps to close`}
+        </div>
+      </div>
+      <div style={{ ...muted, marginTop: 4 }}>{gaps.length ? gaps.join(' · ') : 'Your policies and nominee, reviewed with your advisor once a year.'}</div>
+    </SoftCard>
+  );
+}

@@ -15,7 +15,8 @@ import { loanPrompts } from '../../utils/loans';
 import { compactMinor, percent } from './format';
 import { useDesignFigures } from '../../hooks/useDesignFigures';
 import { balanceSheet, freedomFigures, phoneCard, runwayAll } from '../../utils/designFigures';
-import { FreedomCard, FromNomadMoneyCard, NetWorthCard } from './DesignSections';
+import { FreedomCard, FromNomadMoneyCard, NetWorthCard, ProtectionCard } from './DesignSections';
+import { protection } from '../../utils/designDocuments';
 
 /** One line under the currency switch: what the chosen currency holds, or the overall picture for "All". */
 function currencyLines(spread, view, money) {
@@ -131,6 +132,7 @@ export default function JourneyHomeScreen() {
           <FreedomCard figures={freedomFigures(model, design.phone)} />
           <NetWorthCard sheet={balanceSheet({ model, holdings, phone: design.phone, yearAgo: design.yearAgo })} runway={runwayAll(model, design.phone)} money={money} />
           {design.status !== 'loading' && <FromNomadMoneyCard card={phoneCard(design.phone)} money={money} />}
+          {design.status !== 'loading' && <ProtectionCard gaps={protection({ phone: design.phone, user }).gaps} />}
         </div>
       )}
 
