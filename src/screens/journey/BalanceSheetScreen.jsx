@@ -77,7 +77,7 @@ export default function BalanceSheetScreen() {
 
       <div style={{ padding: '16px 22px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {design.on ? (
-          <DesignBalanceSheet sheet={balanceSheet({ model, holdings, phone: design.phone, yearAgo: design.yearAgo })} money={moneyFmt} />
+          <DesignBalanceSheet sheet={balanceSheet({ model, holdings, phone: design.phone, yearAgo: design.yearAgo, advisor: design.advisor })} money={moneyFmt} />
         ) : (<>
         <div style={{ background: stage.color, color: stage.onColor, borderRadius: 20, padding: '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
           <div>

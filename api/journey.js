@@ -2,6 +2,7 @@ import { requireFullSession } from './_lib/auth.js';
 import { query } from './_lib/db.js';
 import { designPreviewEnabled, journeyEnabled, moneyLinkEnabled } from './_lib/features.js';
 import { balancesAsOf, flowsBetween, latestPhoneFigures } from './_lib/memberModel.js';
+import { advisorFigures } from './_lib/advisorEntry.js';
 import { statementPeriod } from '../src/utils/designDocuments.js';
 import { deviceFromRequest, phoneCors, setRoute, snapshot, sync } from './_lib/moneyLink.js';
 
@@ -87,11 +88,12 @@ export function yearAgo(today = new Date()) {
  */
 async function handleFigures(session, res) {
   if (!designPreviewEnabled(session.username)) return res.status(404).json({ error: 'Not found' });
-  const [phone, past] = await Promise.all([
+  const [phone, past, advisor] = await Promise.all([
     latestPhoneFigures(session.user_id),
     balancesAsOf(session.user_id, yearAgo()),
+    advisorFigures(session.user_id),
   ]);
-  return res.status(200).json({ phone, yearAgo: past });
+  return res.status(200).json({ phone, yearAgo: past, advisor });
 }
 
 /**

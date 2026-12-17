@@ -40,7 +40,7 @@ export default function NetWorthChangesScreen() {
   if (st.status === 'error') return <>{header}<ErrorState message={st.error} onRetry={st.refetch} /></>;
 
   const d = st.data;
-  const s = statementOfChanges({ ...d, inflationPct: planRules(design.phone).inflationPct });
+  const s = statementOfChanges({ ...d, inflationPct: planRules(design.phone, design.advisor).inflationPct });
   const amt = (minor, sign = false) => {
     if (money.hidden) return money.fmt(0);
     const v = money.fmt(fromMinor(Math.abs(minor)));

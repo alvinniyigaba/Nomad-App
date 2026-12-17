@@ -129,10 +129,10 @@ export default function JourneyHomeScreen() {
 
       {design.on && (
         <div style={{ padding: '18px 22px 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <FreedomCard figures={freedomFigures(model, design.phone)} />
-          <NetWorthCard sheet={balanceSheet({ model, holdings, phone: design.phone, yearAgo: design.yearAgo })} runway={runwayAll(model, design.phone)} money={money} />
+          <FreedomCard figures={freedomFigures(model, design.phone, new Date(), design.advisor)} />
+          <NetWorthCard sheet={balanceSheet({ model, holdings, phone: design.phone, yearAgo: design.yearAgo, advisor: design.advisor })} runway={runwayAll(model, design.phone)} money={money} />
           {design.status !== 'loading' && <FromNomadMoneyCard card={phoneCard(design.phone)} money={money} />}
-          {design.status !== 'loading' && <ProtectionCard gaps={protection({ phone: design.phone, user }).gaps} />}
+          {design.status !== 'loading' && <ProtectionCard gaps={protection({ phone: design.phone, user, advisor: design.advisor }).gaps} />}
         </div>
       )}
 

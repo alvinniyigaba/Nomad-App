@@ -104,7 +104,7 @@ export default function JourneySaveScreen() {
       <div style={{ padding: '18px 22px 0' }}>
         <Stack gap={14}>
           {design.on && design.status !== 'loading' && (
-            <PlanRulesCard checks={planChecks({ model, phone: design.phone, sheet: balanceSheet({ model, holdings, phone: design.phone, yearAgo: null }) })} />
+            <PlanRulesCard checks={planChecks({ model, phone: design.phone, advisor: design.advisor, sheet: balanceSheet({ model, holdings, phone: design.phone, yearAgo: null, advisor: design.advisor }) })} />
           )}
           {goal && <GoalCard goal={goal} money={money} onClick={() => navigate('/save/goal')} />}
 

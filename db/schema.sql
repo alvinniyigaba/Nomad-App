@@ -427,3 +427,65 @@ CREATE TABLE IF NOT EXISTS money_figures (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS money_figures_user_id_idx ON money_figures(user_id, created_at);
+
+-- ── Advisor entry (Dec 2026 design, stage 6) ──
+-- What members can't enter themselves, entered by the advisor in the admin
+-- console. Additive and read with 42P01 treated as "nothing on record", so
+-- the app keeps working before this runs. Every change goes through the
+-- admin API and so into admin_audit_log.
+
+-- Pension and NSSF statements. Append-only: the latest statement per
+-- (member, scheme, provider) is current; a mistake is corrected by entering
+-- the right figure with the same statement date.
+CREATE TABLE IF NOT EXISTS pension_balances (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  scheme text NOT NULL CHECK (scheme IN ('nssf', 'pension', 'provident')),
+  provider text NOT NULL DEFAULT '',
+  balance_minor bigint NOT NULL CHECK (balance_minor >= 0),
+  as_of date NOT NULL,
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pension_balances_user_idx ON pension_balances(user_id, scheme, provider, as_of DESC, created_at DESC);
+
+-- Loans a member guarantees for someone else. Shown on Protection, never in
+-- net worth: a guarantee only becomes a debt if it is called.
+CREATE TABLE IF NOT EXISTS guarantees (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  borrower text NOT NULL,
+  lender text NOT NULL DEFAULT '',
+  amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+  start_date date,
+  end_date date,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'released', 'called')),
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS guarantees_user_idx ON guarantees(user_id);
+
+-- The advisor's published rates. One row per date (per currency for FX);
+-- entering the same date again corrects it.
+CREATE TABLE IF NOT EXISTS inflation_rates (
+  as_of date PRIMARY KEY,
+  rate_pct numeric(6, 2) NOT NULL CHECK (rate_pct > -50 AND rate_pct < 200),
+  source text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS fx_rates (
+  currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$' AND currency <> 'UGX'),
+  as_of date NOT NULL,
+  ugx_per_unit numeric(18, 6) NOT NULL CHECK (ugx_per_unit > 0),
+  source text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (currency, as_of)
+);
+
+-- Balance-sheet class of a holding when the advisor overrides the default
+-- (fixed): 'current' for one that can be cashed within 12 months.
+ALTER TABLE external_holdings ADD COLUMN IF NOT EXISTS sheet_class text;
+DO $$ BEGIN
+  ALTER TABLE external_holdings ADD CONSTRAINT external_holdings_sheet_class_check CHECK (sheet_class IN ('current', 'fixed'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;

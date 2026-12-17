@@ -127,6 +127,10 @@
 // resource=audit-log (GET ?limit&username): the change log, newest first.
 // resource=staff (POST { username, role|null }): grants or removes admin
 // access. Token only — see scripts/make-staff.sh.
+// resource=advisor-entry (GET ?username / POST / PATCH): pension and NSSF
+// statements, guarantees and a holding's balance-sheet class, entered by the
+// advisor (see api/_lib/advisorEntry.js). resource=rates (GET / POST): the
+// advisor's inflation and FX rates.
 import { readFileSync } from 'fs';
 import bcrypt from 'bcryptjs';
 import { db, query, withTransaction } from '../_lib/db.js';
@@ -136,6 +140,7 @@ import { getLoansForUser } from '../_lib/loans.js';
 import { getLoansForUser as getMemberLoansForUser, migrateLegacyLoans } from '../_lib/loanAgreements.js';
 import { createDevice } from '../_lib/moneyLink.js';
 import { authorizeAdmin, whoami, withAudit, handleStaff, handleOverview, handleMember, handleAuditLog } from '../_lib/adminConsole.js';
+import { handleAdvisorEntry, handleRates } from '../_lib/advisorEntry.js';
 
 async function resolveUserId(username) {
   if (!username) return null;
@@ -1021,7 +1026,9 @@ async function dispatch(req, res, actor) {
   if (req.query.resource === 'loan-agreements') return handleLoanAgreements(req, res);
   if (req.query.resource === 'migrate-legacy-loans') return handleMigrateLegacyLoans(req, res);
   if (req.query.resource === 'money-device') return handleMoneyDevice(req, res);
+  if (req.query.resource === 'advisor-entry') return handleAdvisorEntry(req, res);
+  if (req.query.resource === 'rates') return handleRates(req, res);
   return res.status(400).json({
-    error: 'Unknown resource. Use ?resource=overview, member, audit-log, staff, whoami, migrate, external-holdings, sync-sheet, sync-investments, post-entries, user-profile, accounts, update-account, create-user, delete-user, login-stats, reset-credentials, loans, loan-repayments, member-finances, loan-agreements, migrate-legacy-loans, or money-device',
+    error: 'Unknown resource. Use ?resource=overview, member, audit-log, staff, whoami, migrate, external-holdings, sync-sheet, sync-investments, post-entries, user-profile, accounts, update-account, create-user, delete-user, login-stats, reset-credentials, loans, loan-repayments, member-finances, loan-agreements, migrate-legacy-loans, money-device, advisor-entry, or rates',
   });
 }

@@ -11,6 +11,7 @@ import Loans from './Loans.jsx';
 import Finances from './Finances.jsx';
 import Profile from './Profile.jsx';
 import Access from './Access.jsx';
+import Advisor from './Advisor.jsx';
 
 /** The member's position, split the way their own Home screen shows it. */
 function position(data) {
@@ -94,6 +95,7 @@ export default function MemberPage() {
     { id: 'investments', label: 'Investments', count: activeHoldings },
     { id: 'loans', label: 'Loans', count: data.loans.loans.length },
     { id: 'finances', label: 'Costs, income & stage' },
+    { id: 'advisor', label: 'Pension & guarantees' },
     { id: 'profile', label: 'Profile' },
     { id: 'access', label: 'Access & KYC' },
     { id: 'history', label: 'Change log', count: data.audit.length },
@@ -135,6 +137,7 @@ export default function MemberPage() {
       {tab === 'investments' && <Investments {...props} />}
       {tab === 'loans' && <Loans {...props} />}
       {tab === 'finances' && <Finances {...props} />}
+      {tab === 'advisor' && <Advisor {...props} />}
       {tab === 'profile' && <Profile {...props} />}
       {tab === 'access' && <Access {...props} />}
       {tab === 'history' && (
