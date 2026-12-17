@@ -38,6 +38,7 @@ export function validatePayload(p) {
     if (!INCOME_KINDS.includes(r?.kind)) errs.push(`income[${i}]: kind must be active or passive`);
     if (!isMinor(r?.amountMinor) || BigInt(r.amountMinor) < 0n) errs.push(`income[${i}]: amountMinor must be 0 or more`);
   }
+  if (p.retire != null && (!Array.isArray(p.retire) || p.retire.some((l) => typeof l !== 'string' || !l.trim()))) errs.push('retire must be a list of income labels');
   for (const [i, r] of (p.contributions || []).entries()) {
     if (typeof r?.key !== 'string' || !r.key) errs.push(`contributions[${i}]: key is required`);
     if (typeof r?.account !== 'string' || !r.account.trim()) errs.push(`contributions[${i}]: account is required`);
@@ -71,17 +72,34 @@ export function planCosts(costs = {}, current = {}, asOf) {
   return { rows, unchanged: same };
 }
 
-/** Income: same rule as costs, keyed by label. current: { [label]: { kind, amountMinor } } */
-export function planIncome(income = [], current = {}, asOf) {
+/**
+ * Income: same rule as costs, keyed by label. current: { [label]: { kind, amountMinor, source } }
+ * Lines on record that the phone does not send (often entered by hand under another
+ * name) would otherwise count beside the phone's own lines. They are listed in
+ * notSent; the member picks which the phone now covers and sends their labels in
+ * `retire`, and each is retired the append-only way: a new row of 0.
+ */
+export function planIncome(income = [], current = {}, asOf, retire = []) {
   const effectiveFrom = `${asOf}-01`;
   const rows = [], unchanged = [];
+  const sent = new Set();
   for (const r of income) {
     const label = r.label.trim();
+    sent.add(label);
     const cur = current[label];
     if (cur && cur.kind === r.kind && String(cur.amountMinor) === String(r.amountMinor)) { unchanged.push(label); continue; }
     rows.push({ label, kind: r.kind, amountMinor: String(r.amountMinor), frequency: 'monthly', effectiveFrom, was: cur ? cur.amountMinor : null });
   }
-  return { rows, unchanged };
+  const retiring = new Set(retire.map((l) => l.trim()));
+  const notSent = [];
+  for (const [label, cur] of Object.entries(current)) {
+    if (sent.has(label) || !(BigInt(cur.amountMinor || 0) > 0n)) continue;
+    // Dated no earlier than the line it retires, so it becomes the latest figure.
+    const from = cur.effectiveFrom && cur.effectiveFrom > effectiveFrom ? cur.effectiveFrom : effectiveFrom;
+    if (retiring.has(label)) rows.push({ label, kind: cur.kind, amountMinor: '0', frequency: 'monthly', effectiveFrom: from, was: String(cur.amountMinor), retired: true });
+    else notSent.push({ label, kind: cur.kind, amountMinor: String(cur.amountMinor), source: cur.source || null });
+  }
+  return { rows, unchanged, notSent };
 }
 
 /**
