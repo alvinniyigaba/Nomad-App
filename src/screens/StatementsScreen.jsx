@@ -35,6 +35,22 @@ export default function StatementsScreen() {
         ))}
       </div>
 
+      {user?.features?.design && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => navigate('/net-worth-changes')}
+          onKeyDown={(e) => e.key === 'Enter' && navigate('/net-worth-changes')}
+          style={{ marginTop: 20, background: 'var(--surface-card)', border: '1px solid var(--border-default)', borderRadius: 8, padding: '17px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: 'var(--shadow-sm)', cursor: 'pointer' }}
+        >
+          <div>
+            <ItemTitle>How your net worth changed</ItemTitle>
+            <ItemMeta>Statement of changes · {new Date().getUTCFullYear()} to date</ItemMeta>
+          </div>
+          <div style={{ fontWeight: 300, fontSize: 15, color: 'var(--text-muted)' }}>→</div>
+        </div>
+      )}
+
       <Eyebrow top={24}>2026</Eyebrow>
       {documents.map((doc) => (
         <div key={doc.title} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 0', borderBottom: '1px solid var(--border-default)' }}>
