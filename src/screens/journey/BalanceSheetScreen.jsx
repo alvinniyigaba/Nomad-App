@@ -6,6 +6,9 @@ import { fromMinor } from '../../utils/format';
 import { externalInvestedMinor, totalInvestedMinor } from '../../utils/investmentSeries';
 import { compactMinor, percent } from './format';
 import { useJourneyScreen } from './useJourneyScreen';
+import { useDesignFigures } from '../../hooks/useDesignFigures';
+import { balanceSheet } from '../../utils/designFigures';
+import { DesignBalanceSheet } from './DesignSections';
 
 const CATEGORY_LABEL = { household: 'Household and food', rent: 'Rent', school_fees: 'School fees', medical: 'Medical', transport: 'Transport', other: 'Other' };
 const FREQUENCY_NOTE = { monthly: 'Monthly', termly: 'a term', yearly: 'a year' };
@@ -56,7 +59,9 @@ function Empty({ children }) {
  */
 export default function BalanceSheetScreen() {
   const { status, error, refetch, model, holdings } = useJourneyScreen();
-  const { fmt, ksh, hidden } = useMoney();
+  const moneyFmt = useMoney();
+  const { fmt, ksh, hidden } = moneyFmt;
+  const design = useDesignFigures();
 
   if (status === 'loading') return <Loading />;
   if (status === 'error') return <ErrorState message={error} onRetry={refetch} />;
@@ -71,6 +76,9 @@ export default function BalanceSheetScreen() {
       <InkBackHeader stageId={stage.id} title="BALANCE SHEET" to="/journey" />
 
       <div style={{ padding: '16px 22px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {design.on ? (
+          <DesignBalanceSheet sheet={balanceSheet({ model, holdings, phone: design.phone, yearAgo: design.yearAgo })} money={moneyFmt} />
+        ) : (<>
         <div style={{ background: stage.color, color: stage.onColor, borderRadius: 20, padding: '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
           <div>
             <div style={{ fontWeight: 600, fontSize: 10, letterSpacing: '0.22em' }}>NET WORTH · {HOME_CURRENCY}</div>
@@ -94,6 +102,8 @@ export default function BalanceSheetScreen() {
         <Section title="What you owe" total={money(position.youOweMinor)} hint="Private loans on record">
           {position.youOweMinor > 0 ? <Line label="Private loans you owe" source="nomad" value={money(position.youOweMinor)} /> : <Empty>Nothing on record.</Empty>}
         </Section>
+
+        </>)}
 
         <Section title="Income each month" total={money(activeIncomeMinor + passiveIncomeMinor)} hint="Passive income counts toward independence">
           {income.map((i) => (

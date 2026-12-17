@@ -24,3 +24,16 @@ export function moneyLinkEnabled(username) {
     .filter(Boolean);
   return list.includes('*') || list.includes((username ?? '').trim().toLowerCase());
 }
+
+// The Dec 2026 design for the Nomad App (Home, Balance sheet, Goals, then
+// Protection and Documents). DESIGN_PREVIEW_USERS works like the lists
+// above; unset, only the first tester sees the new screens.
+const DEFAULT_DESIGN_USERS = 'niyigaba';
+
+export function designPreviewEnabled(username) {
+  const list = (process.env.DESIGN_PREVIEW_USERS ?? DEFAULT_DESIGN_USERS)
+    .split(',')
+    .map((u) => u.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes('*') || list.includes((username ?? '').trim().toLowerCase());
+}

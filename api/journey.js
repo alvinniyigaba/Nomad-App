@@ -1,6 +1,7 @@
 import { requireFullSession } from './_lib/auth.js';
 import { query } from './_lib/db.js';
-import { journeyEnabled, moneyLinkEnabled } from './_lib/features.js';
+import { designPreviewEnabled, journeyEnabled, moneyLinkEnabled } from './_lib/features.js';
+import { balancesAsOf, latestPhoneFigures } from './_lib/memberModel.js';
 import { deviceFromRequest, phoneCors, setRoute, snapshot, sync } from './_lib/moneyLink.js';
 
 // Postgres codes for "relation does not exist" / "column does not exist".
@@ -35,6 +36,7 @@ export default async function handler(req, res) {
   const session = await requireFullSession(req, res);
   if (!session) return;
   if (!journeyEnabled(session.username)) return res.status(404).json({ error: 'Not found' });
+  if (req.query?.resource === 'figures') return handleFigures(session, res);
 
   const [expenses, income, placements] = await Promise.all([
     rowsOrEmpty(
@@ -64,6 +66,30 @@ export default async function handler(req, res) {
       .map((r) => ({ label: r.label, kind: r.kind, amountMinor: r.amount_minor.toString(), frequency: r.frequency, effectiveFrom: r.effective_from })),
     stageOverride: placements[0]?.archetype ?? null,
   });
+}
+
+/** Twelve months before `today`, as YYYY-MM-DD (UTC), clamped to month end. */
+export function yearAgo(today = new Date()) {
+  const y = today.getUTCFullYear() - 1;
+  const m = today.getUTCMonth();
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const d = Math.min(today.getUTCDate(), last);
+  return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/**
+ * resource=figures (Dec 2026 design preview only): the totals his Nomad
+ * Money phone last sent (cash flow, core costs, cash and debts outside
+ * Nomad), read-only here, plus the balance-sheet lines that have history as
+ * they stood a year ago. Everything else the screens derive on the client.
+ */
+async function handleFigures(session, res) {
+  if (!designPreviewEnabled(session.username)) return res.status(404).json({ error: 'Not found' });
+  const [phone, past] = await Promise.all([
+    latestPhoneFigures(session.user_id),
+    balancesAsOf(session.user_id, yearAgo()),
+  ]);
+  return res.status(200).json({ phone, yearAgo: past });
 }
 
 /**

@@ -8,6 +8,9 @@ import { useMoney } from '../../hooks/useMoney';
 import { formatMonthYear, fromMinor } from '../../utils/format';
 import { paceStatus } from '../../utils/pacing';
 import { useJourneyScreen } from './useJourneyScreen';
+import { useDesignFigures } from '../../hooks/useDesignFigures';
+import { balanceSheet, planChecks } from '../../utils/designFigures';
+import { PlanRulesCard } from './DesignSections';
 
 const RATE_LABEL = rates.savings.toFixed(1) + '% p.a.';
 
@@ -60,8 +63,9 @@ function GoalCard({ goal, money, onClick, tag, extraMeta }) {
  */
 export default function JourneySaveScreen() {
   const navigate = useNavigate();
-  const { status, error, refetch, model, accounts } = useJourneyScreen();
+  const { status, error, refetch, model, accounts, holdings } = useJourneyScreen();
   const money = useMoney();
+  const design = useDesignFigures();
 
   if (status === 'loading') return <Loading />;
   if (status === 'error') return <ErrorState message={error} onRetry={refetch} />;
@@ -99,6 +103,9 @@ export default function JourneySaveScreen() {
 
       <div style={{ padding: '18px 22px 0' }}>
         <Stack gap={14}>
+          {design.on && design.status !== 'loading' && (
+            <PlanRulesCard checks={planChecks({ model, phone: design.phone, sheet: balanceSheet({ model, holdings, phone: design.phone, yearAgo: null }) })} />
+          )}
           {goal && <GoalCard goal={goal} money={money} onClick={() => navigate('/save/goal')} />}
 
           {liquid && (

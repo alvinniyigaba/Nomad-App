@@ -13,6 +13,9 @@ import { capitalize, formatMonthYear, fromMinor, greeting } from '../../utils/fo
 import { paceStatus } from '../../utils/pacing';
 import { loanPrompts } from '../../utils/loans';
 import { compactMinor, percent } from './format';
+import { useDesignFigures } from '../../hooks/useDesignFigures';
+import { balanceSheet, freedomFigures, phoneCard, runwayAll } from '../../utils/designFigures';
+import { FreedomCard, FromNomadMoneyCard, NetWorthCard } from './DesignSections';
 
 /** One line under the currency switch: what the chosen currency holds, or the overall picture for "All". */
 function currencyLines(spread, view, money) {
@@ -37,7 +40,8 @@ function currencyLines(spread, view, money) {
 export default function JourneyHomeScreen() {
   const navigate = useNavigate();
   const { user } = useAppState();
-  const { status, error, refetch, model, accounts, loans } = useJourneyScreen();
+  const { status, error, refetch, model, accounts, holdings, loans } = useJourneyScreen();
+  const design = useDesignFigures();
   const { kyc } = useKyc();
   const money = useMoney();
   const [view, setView] = useState('ALL');
@@ -121,6 +125,14 @@ export default function JourneyHomeScreen() {
         <Shortcut icon="balance" label="Balance sheet" onClick={() => navigate('/balance-sheet')} />
         <Shortcut icon="journey" label="The trail" onClick={() => navigate('/trail')} />
       </div>
+
+      {design.on && (
+        <div style={{ padding: '18px 22px 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <FreedomCard figures={freedomFigures(model, design.phone)} />
+          <NetWorthCard sheet={balanceSheet({ model, holdings, phone: design.phone, yearAgo: design.yearAgo })} runway={runwayAll(model, design.phone)} money={money} />
+          {design.status !== 'loading' && <FromNomadMoneyCard card={phoneCard(design.phone)} money={money} />}
+        </div>
+      )}
 
       <div style={{ padding: '18px 22px 0' }}>
         <SoftCard onClick={() => navigate('/journey')}>
