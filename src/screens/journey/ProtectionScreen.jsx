@@ -28,8 +28,9 @@ function Row({ label, note, noteColor, value, valueColor, tag }) {
 /**
  * Protection (Dec 2026 design preview): the policies his Nomad Money phone
  * keeps, read-only, and who Nomad holds as his nominee (the next of kin on
- * his profile). Dependents, guarantees and the advisor review have no record
- * in Nomad yet, so they say so rather than show a made-up figure.
+ * his profile), and the loans he guarantees as his advisor entered them.
+ * Dependents and the advisor review have no record in Nomad yet, so they say
+ * so rather than show a made-up figure.
  */
 export default function ProtectionScreen() {
   const { user } = useAppState();
@@ -38,7 +39,7 @@ export default function ProtectionScreen() {
   const money = useMoney();
   if (design.status === 'loading') return <Loading />;
 
-  const p = protection({ phone: design.phone, user });
+  const p = protection({ phone: design.phone, user, advisor: design.advisor });
   const amount = (minor) => (money.hidden ? money.fmt(0) : compactMinor(minor));
 
   return (
@@ -92,7 +93,15 @@ export default function ProtectionScreen() {
               valueColor={p.nominee ? undefined : warn}
             />
             <Row label="Dependents" note="Not recorded in Nomad yet" value="—" valueColor="var(--text-body)" />
-            <Row label="Loans you guarantee" note="Shown here, not in net worth · not recorded yet" value="—" valueColor="var(--text-body)" />
+            {p.guarantees.length === 0 && <Row label="Loans you guarantee" note="Shown here, not in net worth · none on record" value="—" valueColor="var(--text-body)" />}
+            {p.guarantees.map((g) => (
+              <Row
+                key={g.id}
+                label={`You guarantee ${g.borrower}`}
+                note={['Not in net worth', g.lender ? `with ${g.lender}` : null, g.endDate ? `until ${formatMonthYear(g.endDate)}` : null].filter(Boolean).join(' · ')}
+                value={amount(g.amountMinor)}
+              />
+            ))}
           </div>
         </SoftCard>
 

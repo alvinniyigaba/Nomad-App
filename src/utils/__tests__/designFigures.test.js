@@ -61,3 +61,28 @@ test('plan checks judge giving, buffer and debt against his rules', () => {
   assert.deepEqual(checks.map((c) => c.met), [true, false, true]);
   assert.deepEqual(planChecks({ model, phone: null, sheet }).map((c) => c.met), [null, false, true]);
 });
+
+test('advisor entries: pension lines, holdings classed as current, and the inflation fallback', () => {
+  const advisor = {
+    pensions: [{ id: 7, scheme: 'nssf', provider: '', balanceMinor: '250000000', asOf: '2026-06-30' }],
+    guarantees: [],
+    inflation: { asOf: '2026-11-30', ratePct: 3.5 },
+    classes: { h2: 'current' },
+  };
+  const s = balanceSheet({ model, holdings, phone, yearAgo, advisor });
+  assert.deepEqual(s.current.map((l) => l.key), ['liquid', 'cashOutside', 'reachable']);
+  assert.equal(s.current.at(-1).valueMinor, 400_000_00);
+  assert.deepEqual(s.fixed.map((l) => l.key), ['goals', 'group', 'nomadInvested', 'pension-7']);
+  assert.equal(s.fixed.at(-1).label, 'NSSF');
+  assert.equal(s.pensionMissing, false);
+  assert.equal(s.totals.assetsMinor, 500_000_00 + 300_000_00 + 400_000_00 + 200_000_00 + 100_000_00 + 600_000_00 + 2_500_000_00);
+  // The phone's rate wins; without it the advisor's applies.
+  assert.equal(freedomFigures(model, phone, new Date('2026-12-17'), advisor).inflationPct, 6);
+  assert.equal(freedomFigures(model, null, new Date('2026-12-17'), advisor).inflationPct, 3.5);
+});
+
+test('moving a Nomad-managed holding to current drops its year-ago comparison', () => {
+  const s = balanceSheet({ model, holdings, phone, yearAgo, advisor: { classes: { h1: 'current' } } });
+  assert.equal(s.fixed.find((l) => l.key === 'nomadInvested'), undefined);
+  assert.equal(s.current.find((l) => l.key === 'reachable').valueMinor, 600_000_00);
+});

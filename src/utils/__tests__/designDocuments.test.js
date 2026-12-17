@@ -64,3 +64,10 @@ test('statement period runs to the end of today, or the whole of a past year', (
   assert.deepEqual(statementPeriod(2025, today), { from: '2025-01-01', to: '2026-01-01', full: true });
   assert.equal(statementPeriod(2026, new Date('2026-12-31T20:00:00Z')).to, '2027-01-01');
 });
+
+test('protection lists the loans the advisor recorded as guaranteed', () => {
+  const p = protection({ phone: null, user: { nextOfKinName: 'Ann' }, advisor: { guarantees: [{ id: 1, borrower: 'Brian', lender: 'Stanbic', amountMinor: '500000000', endDate: '2027-06-30' }] } });
+  assert.equal(p.guarantees.length, 1);
+  assert.equal(p.guaranteedMinor, 500_000_000);
+  assert.deepEqual(p.gaps, []);
+});

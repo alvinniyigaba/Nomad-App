@@ -21,7 +21,7 @@ export function coverKind(policy) {
  * nominee Nomad holds as next of kin, and the gaps between them. Without a
  * phone the policies are unknown, so no policy gap is claimed.
  */
-export function protection({ phone = null, user = null, today = new Date() }) {
+export function protection({ phone = null, user = null, advisor = null, today = new Date() }) {
   const known = Array.isArray(phone?.policies);
   const policies = (phone?.policies ?? []).map((p) => {
     const renews = p.renews ?? null;
@@ -45,9 +45,12 @@ export function protection({ phone = null, user = null, today = new Date() }) {
   if (known && !has('life')) gaps.push('No life cover on record');
   if (known && !has('health')) gaps.push('No health cover on record');
   if (!nominee) gaps.push('Nominee not set');
+  const guarantees = (advisor?.guarantees ?? []).map((g) => ({ id: g.id, borrower: g.borrower, lender: g.lender || null, amountMinor: n(g.amountMinor), endDate: g.endDate ?? null }));
   return {
     known,
     policies,
+    guarantees,
+    guaranteedMinor: guarantees.reduce((t, g) => t + g.amountMinor, 0),
     hasLife: has('life'),
     hasHealth: has('health'),
     nominee,

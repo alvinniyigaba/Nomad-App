@@ -9,6 +9,7 @@ import AddMember from './screens/AddMember.jsx';
 import MemberPage from './screens/member/MemberPage.jsx';
 import Activity from './screens/Activity.jsx';
 import Tools from './screens/Tools.jsx';
+import Rates from './screens/Rates.jsx';
 
 /**
  * Who's at the desk decides what shows: the sign-in steps until there's a
@@ -54,6 +55,7 @@ export default function AdminApp() {
                 </NavLink>
                 <NavLink to="/members">Members</NavLink>
                 <NavLink to="/activity">Change log</NavLink>
+                <NavLink to="/rates">Rates</NavLink>
                 <NavLink to="/tools">Syncs &amp; tools</NavLink>
               </nav>
             </div>
@@ -72,6 +74,7 @@ export default function AdminApp() {
             <Route path="/members/new" element={<AddMember />} />
             <Route path="/members/:username" element={<MemberPage />} />
             <Route path="/activity" element={<Activity />} />
+            <Route path="/rates" element={<Rates />} />
             <Route path="/tools" element={<Tools />} />
             <Route path="*" element={<Overview me={me} />} />
           </Routes>

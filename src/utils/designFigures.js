@@ -6,6 +6,9 @@
 // and the money held outside Nomad. `phone` is the latest set of figures the
 // member's Nomad Money phone sent (null until one is linked and has synced);
 // its numbers are shown read-only and never stored as the App's own.
+// `advisor` is what Nomad's advisor entered in the admin console
+// (api/journey?resource=figures): pension statements, guarantees, an
+// inflation rate and how holdings are classed. Null until any is entered.
 import { DEFAULT_INFLATION_PCT, independencePct, projectFreedom } from './freedom.js';
 import { externalInvestedMinor, totalInvestedMinor } from './investmentSeries.js';
 
@@ -24,13 +27,13 @@ export function outsideNomad(phone) {
   };
 }
 
-/** The member's plan rules, from the phone when it sent them, otherwise the defaults. */
-export function planRules(phone) {
+/** The member's plan rules, from the phone when it sent them, otherwise the defaults. Inflation falls back to the advisor's rate before the default. */
+export function planRules(phone, advisor = null) {
   return {
     givingTargetPct: phone?.givingTargetPct ?? 10,
     bufferMonths: phone?.bufferMonths ?? 12,
     debtLimitPct: phone?.debtLimitPct ?? 30,
-    inflationPct: phone?.inflationPct ?? DEFAULT_INFLATION_PCT,
+    inflationPct: phone?.inflationPct ?? advisor?.inflation?.ratePct ?? DEFAULT_INFLATION_PCT,
   };
 }
 
@@ -56,25 +59,37 @@ function pastPosition(yearAgo) {
  * Year-ago totals only come out when every line that has money in it has a
  * year-ago figure, so a part-year total is never passed off as the whole.
  */
-export function balanceSheet({ model, holdings = [], phone = null, yearAgo = null }) {
+export function balanceSheet({ model, holdings = [], phone = null, yearAgo = null, advisor = null }) {
   const { position } = model;
   const out = outsideNomad(phone);
   const past = pastPosition(yearAgo);
-  const nomadMinor = totalInvestedMinor(holdings);
-  const elsewhereMinor = externalInvestedMinor(holdings);
-  const hasPension = holdings.some((h) => /nssf|pension|provident/i.test(h.providerName ?? ''));
+  // Holdings the advisor classed as current (easy to cash) move out of fixed.
+  const classes = advisor?.classes ?? {};
+  const toCurrent = holdings.filter((h) => h.status === 'active' && classes[h.id] === 'current');
+  const holdingValue = (h) => (h.managedBy === 'nomad' ? n(h.history?.at(-1)?.valueMinor) : n(h.balanceMinor));
+  const movedNomad = toCurrent.filter((h) => h.managedBy === 'nomad').reduce((t, h) => t + holdingValue(h), 0);
+  const movedElsewhere = toCurrent.filter((h) => h.managedBy === 'external' && h.balanceMinor != null).reduce((t, h) => t + holdingValue(h), 0);
+  const nomadMinor = totalInvestedMinor(holdings) - movedNomad;
+  const elsewhereMinor = externalInvestedMinor(holdings) - movedElsewhere;
+  // A year-ago Nomad total still holds what has since moved to current, so it isn't comparable.
+  const nomadPrior = movedNomad > 0 ? null : past?.nomadInvestedMinor ?? null;
+  const pensions = advisor?.pensions ?? [];
+  const hasPension = pensions.length > 0 || holdings.some((h) => /nssf|pension|provident/i.test(h.providerName ?? ''));
+  const SCHEME = { nssf: 'NSSF', pension: 'Pension', provident: 'Provident fund' };
 
   const line = (key, label, source, valueMinor, priorMinor = null, note = null) => ({ key, label, source, valueMinor, priorMinor, note });
   const current = [
     line('liquid', 'Liquid fund', 'auto', position.liquidMinor, past?.liquidMinor ?? null, 'Your runway with Nomad'),
     out.known && line('cashOutside', 'Cash outside Nomad', 'phone', out.currentMinor, null, 'Bank and mobile money, from Nomad Money'),
     position.owedToYouMinor > 0 && line('owedToYou', 'Owed to you', 'nomad', position.owedToYouMinor, null, 'Private loans'),
+    movedNomad + movedElsewhere > 0 && line('reachable', 'Investments you can cash quickly', 'nomad', movedNomad + movedElsewhere, null, 'Classed as current by your advisor'),
   ].filter(Boolean);
   const fixed = [
     position.goalsMinor > 0 && line('goals', 'Savings goals', 'auto', position.goalsMinor, past?.goalsMinor ?? null),
     position.groupMinor > 0 && line('group', 'Group goals', 'auto', position.groupMinor, past?.groupMinor ?? null, 'Your own contributions'),
-    nomadMinor > 0 && line('nomadInvested', 'Investments with Nomad', 'auto', nomadMinor, past?.nomadInvestedMinor ?? null),
+    nomadMinor > 0 && line('nomadInvested', 'Investments with Nomad', 'auto', nomadMinor, nomadPrior),
     elsewhereMinor > 0 && line('elsewhere', 'Investments held elsewhere', 'nomad', elsewhereMinor, null, 'On record with Nomad'),
+    ...pensions.map((p) => line(`pension-${p.id}`, p.provider ? `${SCHEME[p.scheme] ?? 'Pension'} · ${p.provider}` : SCHEME[p.scheme] ?? 'Pension', 'nomad', n(p.balanceMinor), null, `Statement of ${p.asOf}`)),
     out.known && out.fixedMinor !== 0 && line('fixedOutside', 'Other assets outside Nomad', 'phone', out.fixedMinor, null, 'From Nomad Money'),
   ].filter(Boolean);
   const shortDebt = [
@@ -121,8 +136,8 @@ export function runwayAll(model, phone) {
 }
 
 /** Home's ink hero: independence, and the freedom date after inflation. Same code the Nomad Money link uses. */
-export function freedomFigures(model, phone, today = new Date()) {
-  const { inflationPct } = planRules(phone);
+export function freedomFigures(model, phone, today = new Date(), advisor = null) {
+  const { inflationPct } = planRules(phone, advisor);
   const freedom = projectFreedom({
     investedMinor: model.position.investedMinor,
     holdingsIncomeMinor: model.holdingsIncomeMinor,
@@ -155,8 +170,8 @@ export function phoneCard(phone) {
  * months against the target) and debt (debts against assets). `met` is null
  * when there isn't a figure to judge by.
  */
-export function planChecks({ model, phone, sheet }) {
-  const rules = planRules(phone);
+export function planChecks({ model, phone, sheet, advisor = null }) {
+  const rules = planRules(phone, advisor);
   const runway = runwayAll(model, phone);
   const giving = phone?.givingPct ?? null;
   const debt = sheet?.debtToAssets ?? null;
