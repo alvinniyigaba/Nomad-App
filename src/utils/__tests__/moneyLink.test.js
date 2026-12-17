@@ -28,6 +28,24 @@ test('income: a kind change counts as a change', () => {
   assert.equal(plan.rows[0].label, 'Rent received');
 });
 
+test('income: lines on record the phone does not send are listed, and retired with a 0 only when picked', () => {
+  const current = {
+    Business: { kind: 'active', amountMinor: UGX(2000000), source: 'nomad_money' },
+    'Consulting (by hand)': { kind: 'active', amountMinor: UGX(1500000), source: 'admin', effectiveFrom: '2027-01-01' },
+    'Old rent': { kind: 'passive', amountMinor: '0', source: 'admin' },
+  };
+  const phone = [{ label: 'Business', kind: 'active', amountMinor: UGX(2000000) }];
+  const listed = planIncome(phone, current, '2026-12');
+  assert.equal(listed.rows.length, 0);
+  assert.deepEqual(listed.notSent.map((r) => r.label), ['Consulting (by hand)']);
+  const retired = planIncome(phone, current, '2026-12', ['Consulting (by hand)', 'Old rent', 'Business']);
+  assert.deepEqual(retired.notSent, []);
+  assert.equal(retired.rows.length, 1);
+  assert.deepEqual(retired.rows[0], { label: 'Consulting (by hand)', kind: 'active', amountMinor: '0', frequency: 'monthly', effectiveFrom: '2027-01-01', was: UGX(1500000), retired: true });
+  assert.ok(validatePayload({ mode: 'preview', asOf: '2026-12', retire: ['x', ''] }).some((e) => e.includes('retire')));
+  assert.deepEqual(validatePayload({ mode: 'preview', asOf: '2026-12', retire: ['x'] }), []);
+});
+
 test('repayments: record new ones on routed, accepted loans; report changes, never edit', () => {
   const loans = [
     { id: 'A1', source: 'agreement', status: 'active', route: 'nomad_money', counterparty: 'Kirabo' },

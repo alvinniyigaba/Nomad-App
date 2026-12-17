@@ -49,12 +49,12 @@ async function currentFigures(userId) {
   const [e, i] = await Promise.all([
     query(`SELECT DISTINCT ON (category) category, amount_minor::text AS amount_minor, source FROM member_expenses WHERE user_id = $1
            ORDER BY category, effective_from DESC, created_at DESC`, [userId]),
-    query(`SELECT DISTINCT ON (label) label, kind, amount_minor::text AS amount_minor, source FROM member_income WHERE user_id = $1
+    query(`SELECT DISTINCT ON (label) label, kind, amount_minor::text AS amount_minor, source, effective_from::text AS effective_from FROM member_income WHERE user_id = $1
            ORDER BY label, effective_from DESC, created_at DESC`, [userId]),
   ]);
   return {
     costs: Object.fromEntries(e.rows.map((r) => [r.category, r.amount_minor])),
-    income: Object.fromEntries(i.rows.map((r) => [r.label, { kind: r.kind, amountMinor: r.amount_minor }])),
+    income: Object.fromEntries(i.rows.map((r) => [r.label, { kind: r.kind, amountMinor: r.amount_minor, source: r.source, effectiveFrom: r.effective_from }])),
   };
 }
 
@@ -120,7 +120,7 @@ export async function sync(member, payload) {
     currentFigures(member.user_id), memberAccounts(member.user_id), loansWithRoutes(member.user_id), postedFromPhone(member.user_id),
   ]);
   const costs = planCosts(payload.costs || {}, figures.costs, payload.asOf);
-  const income = planIncome(payload.income || [], figures.income, payload.asOf);
+  const income = planIncome(payload.income || [], figures.income, payload.asOf, payload.retire || []);
   const repayments = planRepayments(payload.repayments || [], posted, loans.loans);
   const contributions = compareContributions(payload.contributions || [],
     accounts.map((a) => ({ account: a.name, amountMinor: a.mine_minor })), accounts.map((a) => a.name));
